@@ -57,27 +57,39 @@
     .map(function (a) { return document.getElementById(a.getAttribute('href').slice(1)); })
     .filter(Boolean);
 
-  if (tocTargets.length && 'IntersectionObserver' in window) {
-    const activeMap = new Map();
-    const obs = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { activeMap.set(e.target.id, e.isIntersecting); });
+  if (tocTargets.length) {
+    function updateTocSpy(activeMap) {
       let picked = null;
-      for (let i = 0; i < tocTargets.length; i++) {
-        if (activeMap.get(tocTargets[i].id)) { picked = tocTargets[i].id; break; }
-      }
-      if (!picked) {
-        const y = window.scrollY + 120;
-        for (let i = tocTargets.length - 1; i >= 0; i--) {
-          if (tocTargets[i].offsetTop <= y) { picked = tocTargets[i].id; break; }
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 24) {
+        picked = tocTargets[tocTargets.length - 1].id;
+      } else {
+        if (activeMap) {
+          for (let i = 0; i < tocTargets.length; i++) {
+            if (activeMap.get(tocTargets[i].id)) { picked = tocTargets[i].id; break; }
+          }
         }
+        if (!picked) {
+          const y = window.scrollY + 120;
+          for (let i = tocTargets.length - 1; i >= 0; i--) {
+            if (tocTargets[i].offsetTop <= y) { picked = tocTargets[i].id; break; }
+          }
+        }
+        if (!picked) picked = tocTargets[0].id;
       }
-      if (picked) {
-        tocLinks.forEach(function (a) {
-          a.classList.toggle('active', a.getAttribute('href') === '#' + picked);
-        });
-      }
-    }, { rootMargin: '-12% 0px -70% 0px', threshold: 0 });
-    tocTargets.forEach(function (el) { obs.observe(el); });
+      tocLinks.forEach(function (a) {
+        a.classList.toggle('active', a.getAttribute('href') === '#' + picked);
+      });
+    }
+    const activeMap = new Map();
+    if ('IntersectionObserver' in window) {
+      const obs = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { activeMap.set(e.target.id, e.isIntersecting); });
+        updateTocSpy(activeMap);
+      }, { rootMargin: '-12% 0px -70% 0px', threshold: 0 });
+      tocTargets.forEach(function (el) { obs.observe(el); });
+    }
+    window.addEventListener('scroll', function () { updateTocSpy(activeMap); }, { passive: true });
+    updateTocSpy(activeMap);
   }
 
   /* ---------- 3. Jump Helper (auto-opens target or enclosing <details>) ---------- */
@@ -145,6 +157,7 @@
   function showPopover(target, key) {
     const entry = glossary[key];
     if (!entry || !pop) return;
+    if (typeof closeTownLens === 'function') closeTownLens(false);
     clearTimeout(hideTimer);
     if (!pop.classList.contains('open') || activeKey !== key) {
       openedAt = Date.now();
@@ -263,6 +276,7 @@
     if (ev.key === 'Escape') {
       closeLightbox();
       closeToc();
+      if (typeof closeTownLens === 'function') closeTownLens(true);
       if (pop) pop.classList.remove('open');
       activeKey = null;
     }
@@ -362,6 +376,252 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+    });
+  }
+
+  /* ---------- 8. Interactive Bribery Town Magnifying-Glass Grid & Lens ---------- */
+  const townData = window.BT_TOWN || {};
+  const btGrid = document.getElementById('bt-grid');
+  const lens = document.getElementById('town-lens');
+  const lensTitle = document.getElementById('lens-title');
+  const lensMeta = document.getElementById('lens-meta');
+  const lensBody = document.getElementById('lens-body');
+  const lensClose = document.getElementById('lens-close');
+  const tfChips = Array.from(document.querySelectorAll('.tf-chip[data-tf]'));
+
+  const LAYER_NAMES = {
+    1: 'Layer 1 · Polyhedral',
+    2: 'Layer 2 · Margin Slices',
+    3: 'Layer 3 · Iter. / Dist.-Min',
+    4: 'Layer 4 · Hard-Winner'
+  };
+  const TIER_INFO = {
+    audited: ['Adversarially Audited', 'lp-aud'],
+    tine: ['Tine-Audited', 'lp-tine'],
+    paper: ['Paper-Proved', 'lp-pap']
+  };
+  const DELTA_INFO = {
+    drop: ['↘ Drop', 'dk-drop'],
+    flat: ['→ Flat', 'dk-flat'],
+    artifact: ['↗ Binary artifact', 'dk-artifact'],
+    genuine: ['↗ Genuine rise', 'dk-genuine'],
+    baseline: ['· Baseline caveat', 'dk-baseline'],
+    open: ['? Open', 'dk-open']
+  };
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function classBadgeCls(label) {
+    const t = (label || '').toLowerCase();
+    if (t.indexOf('..') !== -1 || t === 'open') return 'cb-open';
+    if (t.indexOf('nexp') !== -1 || t.indexOf('exp-c') !== -1) return 'cb-exp';
+    if (t.indexOf('σ₂') !== -1 || t.indexOf('Σ₂') !== -1) return 'cb-sig';
+    if (t.indexOf('θ₂') !== -1 || t.indexOf('Θ₂') !== -1 || t.indexOf('δ₂') !== -1 || t.indexOf('Δ₂') !== -1) return 'cb-th';
+    if (t.indexOf('np-') !== -1 || t.indexOf('conp') !== -1 || t.indexOf('w[1]') !== -1 || t.indexOf('w[2]') !== -1) return 'cb-np';
+    if (t.indexOf('qp') !== -1 || t.indexOf('nqtime') !== -1 || t.indexOf('xp') === 0) return 'cb-qp';
+    if (t === 'p' || t === 'immune' || t.indexOf('p (') === 0 || t.indexOf('p iff') === 0 || t.indexOf('p / immune') === 0) return 'cb-p';
+    return 'cb-np';
+  }
+
+  let pinnedCellId = null;
+  let pinnedEl = null;
+  let lensHideTimer = null;
+  let suppressFocusLens = false;
+
+  function closeTownLens(unpin) {
+    if (!lens) return;
+    if (unpin) {
+      if (pinnedEl) pinnedEl.classList.remove('is-pinned');
+      pinnedEl = null;
+      pinnedCellId = null;
+      lens.classList.remove('pinned');
+    }
+    if (!pinnedCellId) {
+      lens.classList.remove('open');
+      lens.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function positionLens(cellEl) {
+    if (!lens || !cellEl) return;
+    if (window.innerWidth <= 760) {
+      lens.style.top = '';
+      lens.style.left = '';
+      return;
+    }
+    const r = cellEl.getBoundingClientRect();
+    const lw = Math.min(490, window.innerWidth - 20);
+    lens.style.width = lw + 'px';
+    const lh = lens.offsetHeight || 220;
+    let left = r.right + 12;
+    if (left + lw > window.innerWidth - 10) {
+      left = r.left - lw - 12;
+    }
+    if (left < 10) {
+      left = Math.max(10, Math.min(window.innerWidth - lw - 10, r.left - lw / 2 + r.width / 2));
+    }
+    let top = r.top - 16;
+    if (top + lh > window.innerHeight - 10) {
+      top = Math.max(10, window.innerHeight - lh - 10);
+    }
+    if (top < 62) top = 62;
+    lens.style.left = Math.round(left) + 'px';
+    lens.style.top = Math.round(top) + 'px';
+  }
+
+  function renderLens(cellEl, cellId, pinMode) {
+    const rec = townData[cellId];
+    if (!rec || !lens) return;
+    if (pop && pop.classList.contains('open')) {
+      pop.classList.remove('open');
+      activeKey = null;
+    }
+    clearTimeout(lensHideTimer);
+    lensTitle.textContent = rec.a + ' × ' + rec.r;
+    const metaParts = ['<span class="lens-pill">' + escHtml(LAYER_NAMES[rec.l] || '') + '</span>'];
+    if (!rec.na) {
+      const ti = TIER_INFO[rec.t] || TIER_INFO.paper;
+      metaParts.push('<span class="lens-pill ' + ti[1] + '">' + escHtml(ti[0]) + '</span>');
+    } else {
+      metaParts.push('<span class="lens-pill">Not applicable</span>');
+    }
+    lensMeta.innerHTML = metaParts.join('');
+
+    if (rec.na) {
+      lensBody.innerHTML = '<p class="lens-na">' + escHtml(rec.why) + '</p>';
+    } else {
+      let html = '<table class="lens-table"><thead><tr>' +
+        '<th>Variant / Regime</th><th>Discrete</th><th>Continuous</th><th>Change</th>' +
+        '</tr></thead><tbody>';
+      rec.rows.forEach(function (row) {
+        const dCls = classBadgeCls(row[1]);
+        const cCls = classBadgeCls(row[2]);
+        const dk = DELTA_INFO[row[3]] || DELTA_INFO.flat;
+        html += '<tr>' +
+          '<td class="lens-var">' + escHtml(row[0]) + '</td>' +
+          '<td><span class="cb ' + dCls + '">' + escHtml(row[1]) + '</span></td>' +
+          '<td><span class="cb ' + cCls + '">' + escHtml(row[2]) + '</span></td>' +
+          '<td><span class="dk ' + dk[1] + '">' + escHtml(dk[0]) + '</span></td>' +
+          '</tr>';
+      });
+      html += '</tbody></table>';
+      if (rec.note) {
+        html += '<div class="lens-note">' + escHtml(rec.note) + '</div>';
+      }
+      if (rec.p && rec.p.length) {
+        html += '<div class="lens-dossiers"><span class="lens-dos-lbl">Dossiers:</span>' +
+          rec.p.map(function (pr) {
+            return '<a class="lens-dos-link" href="../../provenance/' + escHtml(pr[0]) + '.html">' +
+              escHtml(pr[1]) + ' &rarr;</a>';
+          }).join('') + '</div>';
+      }
+      if (pinMode && rec.cl && rec.cl.length) {
+        html += '<details class="lens-cites"><summary>Discrete literature baseline (' + rec.cl.length + ')</summary><ul>' +
+          rec.cl.map(function (cl) {
+            const pLink = cl.p ? ' · <a href="../../provenance/' + escHtml(cl.p) + '.html">dossier</a>' : '';
+            const vPart = cl.v ? ' — ' + escHtml(cl.v) : '';
+            const rPart = cl.r ? ' <em>(' + escHtml(cl.r) + ')</em>' : '';
+            return '<li><strong>' + escHtml(cl.c) + '</strong>' + vPart + rPart + pLink + '</li>';
+          }).join('') + '</ul></details>';
+      } else if (!pinMode) {
+        const cue = (rec.cl && rec.cl.length)
+          ? 'Click cell to pin &amp; view ' + rec.cl.length + ' discrete literature citation' + (rec.cl.length === 1 ? '' : 's')
+          : 'Click cell to pin card';
+        html += '<div class="lens-pin-cue">' + cue + '</div>';
+      }
+      lensBody.innerHTML = html;
+    }
+
+    lens.classList.add('open');
+    lens.setAttribute('aria-hidden', 'false');
+    lens.classList.toggle('pinned', Boolean(pinMode));
+    positionLens(cellEl);
+  }
+
+  function scheduleLensHide() {
+    if (pinnedCellId) return;
+    clearTimeout(lensHideTimer);
+    lensHideTimer = setTimeout(function () {
+      if (!pinnedCellId) closeTownLens(false);
+    }, 150);
+  }
+
+  if (btGrid && lens) {
+    tfChips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        const tf = chip.dataset.tf;
+        btGrid.setAttribute('data-tf', tf);
+        tfChips.forEach(function (c) {
+          c.setAttribute('aria-pressed', c === chip ? 'true' : 'false');
+        });
+      });
+    });
+
+    btGrid.querySelectorAll('td.bt-c[data-cell]').forEach(function (td) {
+      const cid = td.getAttribute('data-cell');
+      let lastTouchTs = 0;
+      td.addEventListener('pointerenter', function (ev) {
+        if (ev.pointerType === 'touch') { lastTouchTs = Date.now(); return; }
+        if (pinnedCellId || window.innerWidth <= 760) return;
+        renderLens(td, cid, false);
+      });
+      td.addEventListener('mouseenter', function () {
+        if (Date.now() - lastTouchTs < 600) return;
+        if (pinnedCellId || window.innerWidth <= 760) return;
+        renderLens(td, cid, false);
+      });
+      td.addEventListener('mouseleave', scheduleLensHide);
+      td.addEventListener('focus', function () {
+        if (suppressFocusLens) { suppressFocusLens = false; return; }
+        if (pinnedCellId || window.innerWidth <= 760) return;
+        renderLens(td, cid, false);
+      });
+      td.addEventListener('blur', scheduleLensHide);
+      td.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (pinnedCellId === cid) {
+          closeTownLens(true);
+          return;
+        }
+        if (pinnedEl) pinnedEl.classList.remove('is-pinned');
+        pinnedCellId = cid;
+        pinnedEl = td;
+        td.classList.add('is-pinned');
+        renderLens(td, cid, true);
+      });
+      td.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          td.click();
+        }
+      });
+    });
+
+    lens.addEventListener('mouseenter', function () { clearTimeout(lensHideTimer); });
+    lens.addEventListener('mouseleave', scheduleLensHide);
+    if (lensClose) {
+      lensClose.addEventListener('click', function () {
+        const prev = pinnedEl;
+        closeTownLens(true);
+        if (prev) {
+          suppressFocusLens = true;
+          prev.focus();
+          setTimeout(function () { suppressFocusLens = false; }, 100);
+        }
+      });
+    }
+    document.addEventListener('click', function (ev) {
+      if (pinnedCellId && !lens.contains(ev.target) && !btGrid.contains(ev.target)) {
+        closeTownLens(true);
+      }
+    });
+    window.addEventListener('resize', function () {
+      if (pinnedEl && lens.classList.contains('open')) positionLens(pinnedEl);
     });
   }
 })();
