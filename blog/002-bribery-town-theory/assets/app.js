@@ -318,9 +318,10 @@
   if (searchInput) searchInput.addEventListener('input', applyCatalogFilter);
   filterPills.forEach(function (pill) {
     pill.addEventListener('click', function () {
-      activeCat = pill.dataset.catFilter;
+      const next = pill.dataset.catFilter;
+      activeCat = (next !== 'all' && activeCat === next) ? 'all' : next;
       filterPills.forEach(function (p) {
-        p.setAttribute('aria-pressed', p === pill ? 'true' : 'false');
+        p.setAttribute('aria-pressed', p.dataset.catFilter === activeCat ? 'true' : 'false');
       });
       applyCatalogFilter();
     });
@@ -381,6 +382,7 @@
 
   /* ---------- 8. Interactive Bribery Town Magnifying-Glass Grid & Lens ---------- */
   const townData = window.BT_TOWN || {};
+  const btMath = window.BT_MATH || [];
   const btGrid = document.getElementById('bt-grid');
   const lens = document.getElementById('town-lens');
   const lensTitle = document.getElementById('lens-title');
@@ -416,16 +418,10 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   }
-  function classBadgeCls(label) {
-    const t = (label || '').toLowerCase();
-    if (t.indexOf('..') !== -1 || t === 'open') return 'cb-open';
-    if (t.indexOf('nexp') !== -1 || t.indexOf('exp-c') !== -1) return 'cb-exp';
-    if (t.indexOf('σ₂') !== -1 || t.indexOf('Σ₂') !== -1) return 'cb-sig';
-    if (t.indexOf('θ₂') !== -1 || t.indexOf('Θ₂') !== -1 || t.indexOf('δ₂') !== -1 || t.indexOf('Δ₂') !== -1) return 'cb-th';
-    if (t.indexOf('np-') !== -1 || t.indexOf('conp') !== -1 || t.indexOf('w[1]') !== -1 || t.indexOf('w[2]') !== -1) return 'cb-np';
-    if (t.indexOf('qp') !== -1 || t.indexOf('nqtime') !== -1 || t.indexOf('xp') === 0) return 'cb-qp';
-    if (t === 'p' || t === 'immune' || t.indexOf('p (') === 0 || t.indexOf('p iff') === 0 || t.indexOf('p / immune') === 0) return 'cb-p';
-    return 'cb-np';
+  function renderRich(s) {
+    return escHtml(s).replace(/@@M(\d+)@@/g, function (_, idx) {
+      return btMath[+idx] || '';
+    });
   }
 
   let pinnedCellId = null;
@@ -482,7 +478,7 @@
       activeKey = null;
     }
     clearTimeout(lensHideTimer);
-    lensTitle.textContent = rec.a + ' × ' + rec.r;
+    lensTitle.innerHTML = renderRich(rec.a) + ' × ' + renderRich(rec.r);
     const metaParts = ['<span class="lens-pill">' + escHtml(LAYER_NAMES[rec.l] || '') + '</span>'];
     if (!rec.na) {
       const ti = TIER_INFO[rec.t] || TIER_INFO.paper;
@@ -493,25 +489,32 @@
     lensMeta.innerHTML = metaParts.join('');
 
     if (rec.na) {
-      lensBody.innerHTML = '<p class="lens-na">' + escHtml(rec.why) + '</p>';
+      lensBody.innerHTML = '<p class="lens-na">' + renderRich(rec.why) + '</p>';
     } else {
       let html = '<table class="lens-table"><thead><tr>' +
         '<th>Variant / Regime</th><th>Discrete</th><th>Continuous</th><th>Change</th>' +
         '</tr></thead><tbody>';
       rec.rows.forEach(function (row) {
-        const dCls = classBadgeCls(row[1]);
-        const cCls = classBadgeCls(row[2]);
+        const dCls = row[4] || 'cb-np';
+        const cCls = row[5] || 'cb-np';
         const dk = DELTA_INFO[row[3]] || DELTA_INFO.flat;
         html += '<tr>' +
-          '<td class="lens-var">' + escHtml(row[0]) + '</td>' +
-          '<td><span class="cb ' + dCls + '">' + escHtml(row[1]) + '</span></td>' +
-          '<td><span class="cb ' + cCls + '">' + escHtml(row[2]) + '</span></td>' +
+          '<td class="lens-var">' + renderRich(row[0]) + '</td>' +
+          '<td><span class="cb ' + escHtml(dCls) + '">' + renderRich(row[1]) + '</span></td>' +
+          '<td><span class="cb ' + escHtml(cCls) + '">' + renderRich(row[2]) + '</span></td>' +
           '<td><span class="dk ' + dk[1] + '">' + escHtml(dk[0]) + '</span></td>' +
           '</tr>';
       });
       html += '</tbody></table>';
       if (rec.note) {
-        html += '<div class="lens-note">' + escHtml(rec.note) + '</div>';
+        html += '<div class="lens-note">' + renderRich(rec.note) + '</div>';
+      }
+      if (rec.tine && rec.tine.length) {
+        html += '<div class="lens-dossiers lens-tine-row"><span class="lens-dos-lbl">Tine Graph:</span>' +
+          rec.tine.map(function (tp) {
+            return '<a class="lens-dos-link lens-tine-link" href="../../bribery-town-tine/#/page/' +
+              encodeURIComponent(tp[0]) + '">' + escHtml(tp[1]) + ' &rarr;</a>';
+          }).join('') + '</div>';
       }
       if (rec.p && rec.p.length) {
         html += '<div class="lens-dossiers"><span class="lens-dos-lbl">Dossiers:</span>' +
@@ -524,9 +527,9 @@
         html += '<details class="lens-cites"><summary>Discrete literature baseline (' + rec.cl.length + ')</summary><ul>' +
           rec.cl.map(function (cl) {
             const pLink = cl.p ? ' · <a href="../../provenance/' + escHtml(cl.p) + '.html">dossier</a>' : '';
-            const vPart = cl.v ? ' — ' + escHtml(cl.v) : '';
-            const rPart = cl.r ? ' <em>(' + escHtml(cl.r) + ')</em>' : '';
-            return '<li><strong>' + escHtml(cl.c) + '</strong>' + vPart + rPart + pLink + '</li>';
+            const vPart = cl.v ? ' — ' + renderRich(cl.v) : '';
+            const rPart = cl.r ? ' <em>(' + renderRich(cl.r) + ')</em>' : '';
+            return '<li><strong>' + renderRich(cl.c) + '</strong>' + vPart + rPart + pLink + '</li>';
           }).join('') + '</ul></details>';
       } else if (!pinMode) {
         const cue = (rec.cl && rec.cl.length)
@@ -554,10 +557,12 @@
   if (btGrid && lens) {
     tfChips.forEach(function (chip) {
       chip.addEventListener('click', function () {
-        const tf = chip.dataset.tf;
-        btGrid.setAttribute('data-tf', tf);
+        const clicked = chip.dataset.tf;
+        const current = btGrid.getAttribute('data-tf') || 'all';
+        const next = (clicked !== 'all' && current === clicked) ? 'all' : clicked;
+        btGrid.setAttribute('data-tf', next);
         tfChips.forEach(function (c) {
-          c.setAttribute('aria-pressed', c === chip ? 'true' : 'false');
+          c.setAttribute('aria-pressed', c.dataset.tf === next ? 'true' : 'false');
         });
       });
     });
