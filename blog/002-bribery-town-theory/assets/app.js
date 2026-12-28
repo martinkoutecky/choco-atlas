@@ -428,10 +428,34 @@
   let pinnedEl = null;
   let lensHideTimer = null;
   let suppressFocusLens = false;
+  let lastPtrX = -9999;
+  let lastPtrY = -9999;
+  let hoverLockUntilMove = false;
+  let hoverLockX = -9999;
+  let hoverLockY = -9999;
+
+  document.addEventListener('pointermove', function (ev) {
+    lastPtrX = ev.clientX;
+    lastPtrY = ev.clientY;
+    if (hoverLockUntilMove &&
+        (Math.abs(ev.clientX - hoverLockX) > 4 || Math.abs(ev.clientY - hoverLockY) > 4)) {
+      hoverLockUntilMove = false;
+    }
+  }, { passive: true });
+  document.addEventListener('pointerdown', function (ev) {
+    if (ev.clientX || ev.clientY) {
+      lastPtrX = ev.clientX;
+      lastPtrY = ev.clientY;
+    }
+  }, { passive: true });
 
   function closeTownLens(unpin) {
     if (!lens) return;
+    clearTimeout(lensHideTimer);
     if (unpin) {
+      hoverLockUntilMove = true;
+      hoverLockX = lastPtrX;
+      hoverLockY = lastPtrY;
       if (pinnedEl) pinnedEl.classList.remove('is-pinned');
       pinnedEl = null;
       pinnedCellId = null;
@@ -446,26 +470,48 @@
   function positionLens(cellEl) {
     if (!lens || !cellEl) return;
     if (window.innerWidth <= 760) {
+      lens.style.width = '';
+      lens.style.maxHeight = '';
       lens.style.top = '';
       lens.style.left = '';
       return;
     }
     const r = cellEl.getBoundingClientRect();
-    const lw = Math.min(490, window.innerWidth - 20);
+    const gap = 12;
+    const pad = 10;
+    const rightSpace = window.innerWidth - r.right - gap - pad;
+    const leftSpace = r.left - gap - pad;
+    let lw = Math.min(510, window.innerWidth - 20);
+    let left;
+    if (rightSpace >= lw) {
+      left = r.right + gap;
+    } else if (leftSpace >= lw) {
+      left = r.left - lw - gap;
+    } else if (Math.max(rightSpace, leftSpace) >= 340) {
+      if (rightSpace >= leftSpace) {
+        lw = Math.min(510, Math.floor(rightSpace));
+        left = r.right + gap;
+      } else {
+        lw = Math.min(510, Math.floor(leftSpace));
+        left = r.left - lw - gap;
+      }
+    } else {
+      left = Math.max(pad, Math.min(window.innerWidth - lw - pad, r.left - lw / 2 + r.width / 2));
+    }
     lens.style.width = lw + 'px';
+
+    const hdr = document.querySelector('.atlas-header');
+    const hdrBottom = hdr ? hdr.getBoundingClientRect().bottom : 54;
+    const topFloor = Math.ceil(Math.max(54, hdrBottom) + 8);
+    const maxH = Math.max(200, Math.min(window.innerHeight - topFloor - 10, 680));
+    lens.style.maxHeight = maxH + 'px';
+
     const lh = lens.offsetHeight || 220;
-    let left = r.right + 12;
-    if (left + lw > window.innerWidth - 10) {
-      left = r.left - lw - 12;
-    }
-    if (left < 10) {
-      left = Math.max(10, Math.min(window.innerWidth - lw - 10, r.left - lw / 2 + r.width / 2));
-    }
     let top = r.top - 16;
     if (top + lh > window.innerHeight - 10) {
-      top = Math.max(10, window.innerHeight - lh - 10);
+      top = Math.max(topFloor, window.innerHeight - lh - 10);
     }
-    if (top < 62) top = 62;
+    if (top < topFloor) top = topFloor;
     lens.style.left = Math.round(left) + 'px';
     lens.style.top = Math.round(top) + 'px';
   }
@@ -512,7 +558,7 @@
       if (rec.tine && rec.tine.length) {
         html += '<div class="lens-dossiers lens-tine-row"><span class="lens-dos-lbl">Tine Graph:</span>' +
           rec.tine.map(function (tp) {
-            return '<a class="lens-dos-link lens-tine-link" href="../../bribery-town-tine/#/page/' +
+            return '<a class="lens-dos-link lens-tine-link" href="../../bribery-town-tine/index.html#/page/' +
               encodeURIComponent(tp[0]) + '">' + escHtml(tp[1]) + ' &rarr;</a>';
           }).join('') + '</div>';
       }
@@ -523,19 +569,14 @@
               escHtml(pr[1]) + ' &rarr;</a>';
           }).join('') + '</div>';
       }
-      if (pinMode && rec.cl && rec.cl.length) {
-        html += '<details class="lens-cites"><summary>Discrete literature baseline (' + rec.cl.length + ')</summary><ul>' +
+      if (rec.cl && rec.cl.length) {
+        html += '<div class="lens-cites"><div class="lens-cites-hd">Discrete literature baseline (' + rec.cl.length + ')</div><ul>' +
           rec.cl.map(function (cl) {
             const pLink = cl.p ? ' · <a href="../../provenance/' + escHtml(cl.p) + '.html">dossier</a>' : '';
             const vPart = cl.v ? ' — ' + renderRich(cl.v) : '';
             const rPart = cl.r ? ' <em>(' + renderRich(cl.r) + ')</em>' : '';
             return '<li><strong>' + renderRich(cl.c) + '</strong>' + vPart + rPart + pLink + '</li>';
-          }).join('') + '</ul></details>';
-      } else if (!pinMode) {
-        const cue = (rec.cl && rec.cl.length)
-          ? 'Click cell to pin &amp; view ' + rec.cl.length + ' discrete literature citation' + (rec.cl.length === 1 ? '' : 's')
-          : 'Click cell to pin card';
-        html += '<div class="lens-pin-cue">' + cue + '</div>';
+          }).join('') + '</ul></div>';
       }
       lensBody.innerHTML = html;
     }
@@ -551,7 +592,7 @@
     clearTimeout(lensHideTimer);
     lensHideTimer = setTimeout(function () {
       if (!pinnedCellId) closeTownLens(false);
-    }, 150);
+    }, 100);
   }
 
   if (btGrid && lens) {
@@ -567,17 +608,26 @@
       });
     });
 
+    function canHoverEnter(ev) {
+      if (!hoverLockUntilMove) return true;
+      if (ev && (Math.abs(ev.clientX - hoverLockX) > 4 || Math.abs(ev.clientY - hoverLockY) > 4)) {
+        hoverLockUntilMove = false;
+        return true;
+      }
+      return false;
+    }
+
     btGrid.querySelectorAll('td.bt-c[data-cell]').forEach(function (td) {
       const cid = td.getAttribute('data-cell');
       let lastTouchTs = 0;
       td.addEventListener('pointerenter', function (ev) {
         if (ev.pointerType === 'touch') { lastTouchTs = Date.now(); return; }
-        if (pinnedCellId || window.innerWidth <= 760) return;
+        if (!canHoverEnter(ev) || pinnedCellId || window.innerWidth <= 760) return;
         renderLens(td, cid, false);
       });
-      td.addEventListener('mouseenter', function () {
+      td.addEventListener('mouseenter', function (ev) {
         if (Date.now() - lastTouchTs < 600) return;
-        if (pinnedCellId || window.innerWidth <= 760) return;
+        if (!canHoverEnter(ev) || pinnedCellId || window.innerWidth <= 760) return;
         renderLens(td, cid, false);
       });
       td.addEventListener('mouseleave', scheduleLensHide);
@@ -593,6 +643,7 @@
           closeTownLens(true);
           return;
         }
+        hoverLockUntilMove = false;
         if (pinnedEl) pinnedEl.classList.remove('is-pinned');
         pinnedCellId = cid;
         pinnedEl = td;
@@ -621,7 +672,8 @@
       });
     }
     document.addEventListener('click', function (ev) {
-      if (pinnedCellId && !lens.contains(ev.target) && !btGrid.contains(ev.target)) {
+      const onCell = ev.target && ev.target.closest && ev.target.closest('td.bt-c[data-cell]');
+      if (pinnedCellId && !lens.contains(ev.target) && !onCell) {
         closeTownLens(true);
       }
     });
