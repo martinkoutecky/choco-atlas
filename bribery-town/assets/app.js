@@ -1,8 +1,19 @@
 (function () {
   'use strict';
 
-  /* ---------- 1. Theme Switcher (sepia / light / dark) ---------- */
+  /* ---------- 1. Theme Switcher (sepia / light / dark) & Header Metrics ---------- */
   const root = document.documentElement;
+  const atlasHeader = document.querySelector('.atlas-header');
+  function syncHeaderHeight() {
+    if (!atlasHeader) return;
+    const h = Math.ceil(atlasHeader.getBoundingClientRect().height);
+    if (h > 0) root.style.setProperty('--hdr-h', h + 'px');
+  }
+  syncHeaderHeight();
+  window.addEventListener('resize', syncHeaderHeight, { passive: true });
+  if (typeof ResizeObserver === 'function' && atlasHeader) {
+    new ResizeObserver(syncHeaderHeight).observe(atlasHeader);
+  }
   const themeBtns = Array.from(document.querySelectorAll('.theme-btn'));
   function applyTheme(t) {
     root.setAttribute('data-theme', t);
@@ -69,7 +80,8 @@
           }
         }
         if (!picked) {
-          const y = window.scrollY + 120;
+          const hdrH = atlasHeader ? Math.ceil(atlasHeader.getBoundingClientRect().height) : 58;
+          const y = window.scrollY + hdrH + 48;
           for (let i = tocTargets.length - 1; i >= 0; i--) {
             if (tocTargets[i].offsetTop <= y) { picked = tocTargets[i].id; break; }
           }
@@ -558,21 +570,21 @@
       if (rec.tine && rec.tine.length) {
         html += '<div class="lens-dossiers lens-tine-row"><span class="lens-dos-lbl">Tine Graph:</span>' +
           rec.tine.map(function (tp) {
-            return '<a class="lens-dos-link lens-tine-link" href="../../bribery-town-tine/index.html#/page/' +
+            return '<a class="lens-dos-link lens-tine-link" href="../bribery-town-tine/index.html#/page/' +
               encodeURIComponent(tp[0]) + '">' + escHtml(tp[1]) + ' &rarr;</a>';
           }).join('') + '</div>';
       }
       if (rec.p && rec.p.length) {
         html += '<div class="lens-dossiers"><span class="lens-dos-lbl">Dossiers:</span>' +
           rec.p.map(function (pr) {
-            return '<a class="lens-dos-link" href="../../provenance/' + escHtml(pr[0]) + '.html">' +
+            return '<a class="lens-dos-link" href="../provenance/' + escHtml(pr[0]) + '.html">' +
               escHtml(pr[1]) + ' &rarr;</a>';
           }).join('') + '</div>';
       }
       if (rec.cl && rec.cl.length) {
         html += '<div class="lens-cites"><div class="lens-cites-hd">Discrete literature baseline (' + rec.cl.length + ')</div><ul>' +
           rec.cl.map(function (cl) {
-            const pLink = cl.p ? ' · <a href="../../provenance/' + escHtml(cl.p) + '.html">dossier</a>' : '';
+            const pLink = cl.p ? ' · <a href="../provenance/' + escHtml(cl.p) + '.html">dossier</a>' : '';
             const vPart = cl.v ? ' — ' + renderRich(cl.v) : '';
             const rPart = cl.r ? ' <em>(' + renderRich(cl.r) + ')</em>' : '';
             return '<li><strong>' + renderRich(cl.c) + '</strong>' + vPart + rPart + pLink + '</li>';
