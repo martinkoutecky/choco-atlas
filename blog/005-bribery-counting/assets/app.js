@@ -402,7 +402,7 @@
     if (audit === 'Published') return '<span class="prov-pill prov-pub">Published Baseline</span>';
     if (audit === 'Published + Audited') return '<span class="prov-pill prov-mix">Published + Audited</span>';
     if (audit === 'Open') return '<span class="prov-pill prov-open">Open Frontier</span>';
-    if (audit === 'Preliminary') return '<span class="prov-pill prov-open">Preliminary (§7.2)</span>';
+    if (audit === 'Preliminary') return '<span class="prov-pill prov-open">Preliminary (§7.3)</span>';
     return '<span class="prov-pill prov-aud">Audited Proof</span>';
   }
 
